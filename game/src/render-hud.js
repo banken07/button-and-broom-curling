@@ -310,15 +310,16 @@ function drawRightPanel(){
   // power + spin + sweep meters
   const speed = 150 + G.power * 390;
   const kindNow = classifyShot(G.aimAngle, speed);
-  meter(x + 20, py + 42, w - 40, G.phase === 'charge' ? G.power : (292 - 150) / 390,
+  meter(x + 20, py + 42, w - 40, G.phase === 'charge' ? G.power : (252 - 150) / 390,
     '#2f9e6e', 'WEIGHT / POWER',
     G.phase === 'charge' ? kindNow + ' · ' + Math.round(speed) : 'preview · Draw weight');
-  // weight guide ticks
-  const ticks = [['Guard', 0.24], ['Draw', 0.42], ['Hit', 0.62], ['Takeout', 0.86]];
+  // weight guide ticks, calibrated to the ice friction
+  const ticks = [['Guard', 0.18], ['Draw', 0.26], ['Hit', 0.42], ['Takeout', 0.62]];
   for (const [lab, f] of ticks){
     const tx = x + 20 + (w - 40) * f;
     ctx.fillStyle = 'rgba(190,220,250,.7)'; ctx.fillRect(tx, py + 62, 1.6, 7);
-    text(lab, tx, py + 86, F.tiny, '#8fb4d8', 'center');
+    const nudge = lab === 'Guard' ? -16 : lab === 'Draw' ? 15 : 0;
+    text(lab, tx + nudge, py + 86, F.tiny, '#8fb4d8', 'center');
   }
   // spin selector
   const sy2 = py + 118;
@@ -389,7 +390,7 @@ function drawButton(x, y, w, h, label, fn, primary){
 
 function drawAimGuide(){
   if (G.screen !== 'play' || (G.phase !== 'aim' && G.phase !== 'charge') || !humanTurn()) return;
-  const speed = G.phase === 'charge' ? 150 + G.power * 390 : 292;
+  const speed = G.phase === 'charge' ? 150 + G.power * 390 : 252;
   const res = simulateShot(G.stones, G.turn, G.aimAngle, speed, G.spin, 12);
   ctx.save();
   // predicted curl path
@@ -442,7 +443,7 @@ function drawPlayfield(){
     drawBroom(bx - Math.sin(a) * 26, by + Math.cos(a) * 26, a, Math.max(G.sweep, 0.25));
     drawBroom(bx + Math.sin(a) * 26, by - Math.cos(a) * 26, a, Math.max(G.sweep, 0.25));
     if (G.sweep > 0.15)
-      text('SWEEP! ' + Math.round(G.sweep * 100) + '%', shot.x, shot.y - 52,
+      text('SWEEP! ' + Math.round(G.sweep * 100) + '%', shot.x, shot.y + 66,
         '800 21px "Segoe UI",system-ui,sans-serif', '#0d5c96', 'center');
   }
   // ice particles

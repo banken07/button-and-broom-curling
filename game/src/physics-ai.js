@@ -95,11 +95,13 @@ function inFGZ(s){ return isGuard(s); }
 
 /* ---------- shot classification & suggestion ---------- */
 function classifyShot(angle, speed){
+  // calibrated to the ice: guard weight stops short of the house (~221),
+  // draw weight reaches the button (~245), takeout weight drives through
   const aimX = HACK.x + Math.cos(angle) * 620;
-  if (speed > 400) return 'Takeout';
-  if (speed > 335) return 'Hit & Roll';
-  if (Math.abs(aimX - CX) > 95 && speed < 300) return 'Guard';
-  if (speed < 268) return 'Guard';
+  if (speed > 370) return 'Takeout';
+  if (speed > 305) return 'Hit & Roll';
+  if (Math.abs(aimX - CX) > 95 && speed < 262) return 'Guard';
+  if (speed < 232) return 'Guard';
   return 'Draw';
 }
 function suggestShot(){
@@ -129,7 +131,7 @@ function stepStone(s, dt, sweepAmt){
   const fric = FRICTION * (swept ? (1 - 0.42 * sweepAmt) : 1);
   // curl: lateral acceleration, grows as the stone slows, killed by sweeping
   const slowFactor = clamp(1.25 - sp / 340, 0.25, 1.15);
-  const curlA = s.spin * 15.5 * slowFactor * (swept ? (1 - 0.75 * sweepAmt) : 1);
+  const curlA = s.spin * 8.6 * slowFactor * (swept ? (1 - 0.75 * sweepAmt) : 1);
   const px = -s.vy / sp, py = s.vx / sp;               // perpendicular (right of travel)
   s.vx += px * curlA * dt;
   s.vy += py * curlA * dt;

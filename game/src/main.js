@@ -29,11 +29,11 @@ function demoScene(name){
   G.suggestion = suggestShot();
   if (name === 'tactical'){
     G.phase = 'aim'; G.spin = 1;
-    G.aimAngle = Math.atan2(HOUSE.y + 6 - HACK.y, HOUSE.x - 98 - HACK.x);
+    G.aimAngle = Math.atan2(HOUSE.y + 6 - HACK.y, HOUSE.x - 38 - HACK.x);
     say('CRIMSON counting 1 — GOLD guard is up. Hammer stone still to come.', 9);
   } else if (name === 'aim'){
-    G.phase = 'charge'; G.power = 0.46; G.spin = -1;
-    G.aimAngle = Math.atan2(HOUSE.y + 8 - HACK.y, HOUSE.x - 80 - HACK.x) + 0.02;
+    G.phase = 'charge'; G.power = 0.27; G.spin = -1;
+    G.aimAngle = Math.atan2(HOUSE.y + 8 - HACK.y, HOUSE.x + 34 - HACK.x);
     say('Drawing around the guard — out-turn, draw weight.', 9);
   } else if (name === 'sweep'){
     G.thrown = [6, 5]; G.shotCountEnd = 11;
