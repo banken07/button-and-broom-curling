@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Button &amp; Broom — a curling game</title>
+<style>
+  html,body{margin:0;padding:0;background:#0b1626;height:100%;overflow:hidden;
+    font-family:"Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;}
+  #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+    background:radial-gradient(1200px 700px at 50% 30%,#16324f 0%,#0b1626 62%,#060d18 100%);}
+  canvas{display:block;border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.55),0 0 0 1px rgba(140,190,240,.25);}
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="cv" width="1600" height="1000"></canvas></div>
+<!-- Button & Broom: a complete curling game. Static files, no network requests.
+     physics-ai.js  sheet, state, stone physics, rules, searching AI skip
+     controls-audio.js  WebAudio ice sounds, input, per-frame update
+     render-hud.js  ice sheet, house, stones, brooms, HUD, menus
+     main.js  staged demo scenes and boot -->
+<script src="src/physics-ai.js"></script>
+<script src="src/controls-audio.js"></script>
+<script src="src/render-hud.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>
