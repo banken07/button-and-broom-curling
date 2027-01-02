@@ -2,30 +2,37 @@
 // collisions), scoring/hammer/free-guard-zone rules, and the searching AI skip.
 "use strict";
 /* ============================================================
-   BUTTON & BROOM — a complete curling game in one static file.
-   Top-down sheet, real delivery / curl / sweeping physics,
-   stone-on-stone collisions, free-guard-zone rule, hammer rule,
-   a searching AI skip, 2-player local, WebAudio ice sounds.
-   No network requests: everything below is drawn and simulated.
+   BUTTON & BROOM — CHAMPIONSHIP ICE. A complete curling game in
+   one static site. The sheet runs left-to-right at full frame
+   width: delivery hack on the left, the house on the right.
+   Real delivery / curl / sweeping physics, stone-on-stone
+   collisions, free-guard-zone rule, hog-line rule, hammer rule,
+   per-end scoring, a searching AI skip, 2-player local,
+   synthesised WebAudio ice sounds. No network requests.
    ============================================================ */
 const cv = document.getElementById('cv');
 const ctx = cv.getContext('2d');
 const W = 1600, H = 1000;
 
 /* ---------- sheet geometry (pixels, top-down) ---------- */
-const SHEET = { x0: 452, x1: 1148, y0: 64, y1: 946 };
-const CX = (SHEET.x0 + SHEET.x1) / 2;          // 800 centre line
-const HOUSE = { x: CX, y: 308, r12: 172, r8: 116, r4: 60, rBtn: 27 };
-const TEE_Y = HOUSE.y;
-const BACK_Y = HOUSE.y - HOUSE.r12;            // back line
-const HOG_Y = 566;                             // far hog line
-const HACK = { x: CX, y: 884 };                // delivery hack
-const STONE_R = 25;
-const FRICTION = 52;                           // px/s^2 rolling decel
+const SHEET = { x0: 56, x1: 1544, y0: 172, y1: 836 };
+const CY = (SHEET.y0 + SHEET.y1) / 2;            // 504 centre line
+const HOUSE = { x: 1212, y: CY, r12: 258, r8: 172, r4: 86, rBtn: 34 };
+const TEE_X = HOUSE.x;
+const BACK_X = HOUSE.x + HOUSE.r12;              // back line, 1470
+const HOG_X = 842;                               // far hog line
+const HACK = { x: 188, y: CY };                  // delivery hack
+const STONE_R = 31;
+const FRICTION = 68;                             // px/s^2 rolling decel
 const TEAMS = [
-  { name: 'CRIMSON', short: 'CRM', main: '#c8102e', dark: '#7d0a1e', light: '#ff5a6e', glow: 'rgba(200,16,46,.55)' },
-  { name: 'GOLD',    short: 'GLD', main: '#f2a900', dark: '#9a6a00', light: '#ffd34d', glow: 'rgba(242,169,0,.55)' },
+  { name: 'CRIMSON', short: 'CRM', main: '#d8112f', dark: '#7d0a1e', light: '#ff5a6e', glow: 'rgba(200,16,46,.55)' },
+  { name: 'GOLD',    short: 'GLD', main: '#f5a800', dark: '#9a6a00', light: '#ffd34d', glow: 'rgba(242,169,0,.55)' },
 ];
+/* weight: the charge meter maps 0..1 onto these speeds (px/s).
+   Guard weight stops in front of the house, draw weight reaches
+   the button, takeout weight drives through it. */
+function speedForPower(p){ return 235 + p * 395; }
+function powerForSpeed(s){ return clamp((s - 235) / 395, 0, 1); }
 
 /* ---------- tiny helpers ---------- */
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -49,8 +56,8 @@ const G = {
   thrown: [0, 0],            // stones thrown this end per team
   stones: [],                // live stones {x,y,vx,vy,team,spin,moving,trail,id}
   phase: 'aim',              // aim | charge | sliding | settle | aiThink
-  aimAngle: -Math.PI / 2,    // radians, up-sheet
-  spin: 1,                   // +1 in-turn (curls right), -1 out-turn
+  aimAngle: 0,               // 0 = straight down-sheet (right)    // radians, up-sheet
+  spin: 1,                   // +1 in-turn (curls down), -1 out-turn
   power: 0,                  // 0..1 while charging
   powerDir: 1,
   shotKind: 'Draw',
@@ -61,7 +68,7 @@ const G = {
   particles: [],
   sweep: 0,                  // current sweeping intensity 0..1
   sweepHeld: false,
-  mouse: { x: CX, y: 300, down: false, moved: 0 },
+  mouse: { x: HOUSE.x, y: CY, down: false, moved: 0 },
   keys: {},
   cam: { s: 1, x: 0, y: 0 },
   stats: [ {shots:0, draws:0, drawErr:0, takeouts:0, guards:0, sweepM:0},
@@ -72,12 +79,15 @@ const G = {
   nextId: 1, shotCountEnd: 0, firstContact: false,
   fgzSnapshot: null,
   suggestion: null,
+  ice: null,                 // per-end ice conditions (championship.js)
+  crowdMood: 0.4,            // 0 quiet .. 1 roaring (arena.js)
+  confetti: [],
+  demoFreeze: false,
 };
 const STONES_PER_END = 8;
 
 function say(msg, secs){ G.message = msg; G.messageT = secs || 3.2; }
 function stonesLeft(team){ return STONES_PER_END - G.thrown[team]; }
-function liveStones(){ return G.stones; }
 function houseStones(){
   return G.stones.filter(s => dist(s.x, s.y, HOUSE.x, HOUSE.y) <= HOUSE.r12 + STONE_R)
                  .sort((a, b) => dist(a.x,a.y,HOUSE.x,HOUSE.y) - dist(b.x,b.y,HOUSE.x,HOUSE.y));
@@ -89,19 +99,19 @@ function countingTeam(){
   for (const s of hs){ if (s.team === t) n++; else break; }
   return { team: t, count: n };
 }
-function isGuard(s){ return s.y > HOUSE.y + HOUSE.r12 - 6 && s.y < HOG_Y &&
-  Math.abs(s.x - CX) < HOUSE.r12 + 30 && dist(s.x, s.y, HOUSE.x, HOUSE.y) > HOUSE.r12 + STONE_R; }
+function isGuard(s){ return s.x > HOG_X && s.x < HOUSE.x - HOUSE.r12 + 6 &&
+  Math.abs(s.y - CY) < HOUSE.r12 + 34 && dist(s.x, s.y, HOUSE.x, HOUSE.y) > HOUSE.r12 + STONE_R; }
 function inFGZ(s){ return isGuard(s); }
 
 /* ---------- shot classification & suggestion ---------- */
 function classifyShot(angle, speed){
-  // calibrated to the ice: guard weight stops short of the house (~221),
-  // draw weight reaches the button (~245), takeout weight drives through
-  const aimX = HACK.x + Math.cos(angle) * 620;
-  if (speed > 370) return 'Takeout';
-  if (speed > 305) return 'Hit & Roll';
-  if (Math.abs(aimX - CX) > 95 && speed < 262) return 'Guard';
-  if (speed < 232) return 'Guard';
+  // calibrated to the ice: guard weight (~315) stops in the free guard
+  // zone, draw weight (~375) reaches the button, takeout drives through
+  const aimY = HACK.y + Math.tan(angle) * (HOUSE.x - HACK.x);
+  if (speed > 480) return 'Takeout';
+  if (speed > 415) return 'Hit & Roll';
+  if (Math.abs(aimY - CY) > 120 && speed < 372) return 'Guard';
+  if (speed < 340) return 'Guard';
   return 'Draw';
 }
 function suggestShot(){
@@ -128,10 +138,10 @@ function stepStone(s, dt, sweepAmt){
   const sp = Math.hypot(s.vx, s.vy);
   if (sp <= 0) return;
   const swept = sweepAmt > 0.05 && s.team === G.turn;
-  const fric = FRICTION * (swept ? (1 - 0.42 * sweepAmt) : 1);
+  const fric = FRICTION * (G.ice ? G.ice.friction : 1) * (swept ? (1 - 0.42 * sweepAmt) : 1);
   // curl: lateral acceleration, grows as the stone slows, killed by sweeping
-  const slowFactor = clamp(1.25 - sp / 340, 0.25, 1.15);
-  const curlA = s.spin * 8.6 * slowFactor * (swept ? (1 - 0.75 * sweepAmt) : 1);
+  const slowFactor = clamp(1.25 - sp / 430, 0.25, 1.15);
+  const curlA = s.spin * 11.5 * (G.ice ? G.ice.curl : 1) * slowFactor * (swept ? (1 - 0.75 * sweepAmt) : 1);
   const px = -s.vy / sp, py = s.vx / sp;               // perpendicular (right of travel)
   s.vx += px * curlA * dt;
   s.vy += py * curlA * dt;
@@ -139,7 +149,7 @@ function stepStone(s, dt, sweepAmt){
   if (nsp === 0){ s.vx = 0; s.vy = 0; }
   else { const k = nsp / Math.hypot(s.vx, s.vy); s.vx *= k; s.vy *= k; }
   s.x += s.vx * dt; s.y += s.vy * dt;
-  s.rot = (s.rot || 0) + s.spin * dt * (0.35 + sp / 260);
+  s.rot = (s.rot || 0) + s.spin * dt * (0.35 + sp / 320);
 }
 function collide(a, b){
   const dx = b.x - a.x, dy = b.y - a.y;
@@ -188,8 +198,8 @@ function simulateShot(stones, team, angle, speed, spin, maxT, dtStep){
   return { stones: sim.filter(s => inPlay(s)), shot, path, hit };
 }
 function inPlay(s){
-  return s.x > SHEET.x0 - STONE_R && s.x < SHEET.x1 + STONE_R &&
-         s.y > BACK_Y - STONE_R - 4 && s.y < HOG_Y + 130;
+  return s.y > SHEET.y0 - STONE_R && s.y < SHEET.y1 + STONE_R &&
+         s.x < BACK_X + STONE_R + 4 && s.x > HOG_X - 190;
 }
 
 /* ---------- delivering a stone ---------- */
@@ -215,11 +225,11 @@ function finishShot(){
   const shot = G.stones.find(s => s.id === (G.lastShot && G.lastShot.stoneId));
   let removed = [];
   G.stones = G.stones.filter(s => {
-    const out = s.x < SHEET.x0 - 4 || s.x > SHEET.x1 + 4 || s.y < BACK_Y - STONE_R;
+    const out = s.y < SHEET.y0 - 4 || s.y > SHEET.y1 + 4 || s.x > BACK_X + STONE_R;
     if (out){ removed.push(s); return false; }
     return true;
   });
-  if (shot && G.stones.includes(shot) && !G.firstContact && shot.y > HOG_Y){
+  if (shot && G.stones.includes(shot) && !G.firstContact && shot.x < HOG_X){
     G.stones = G.stones.filter(s => s !== shot); removed.push(shot);
     say('Hogged! The stone never crossed the hog line — removed.', 3.4);
   }
@@ -247,6 +257,8 @@ function finishShot(){
     }
     const oppNow = houseStones().filter(x => x.team !== G.lastShot.team).length;
     if (oppNow < G.lastShot.oppInHouseBefore) st.takeouts += (G.lastShot.oppInHouseBefore - oppNow);
+    if (typeof gradeShot === 'function') G.lastShot.grade = gradeShot(shot);
+    G.crowdMood = clamp(0.35 + countingTeam().count * 0.16, 0, 1);
   }
   const counting = countingTeam();
   if (counting.team >= 0)
@@ -270,14 +282,16 @@ function endOfEnd(){
     ? { title: TEAMS[c.team].name + ' scores ' + c.count, sub: 'End ' + G.end + ' complete · hammer to ' + TEAMS[G.hammer].name }
     : { title: 'Blank end', sub: 'No score · ' + TEAMS[G.hammer].name + ' keeps the hammer' };
   sndChime(c.team);
-  if (G.end >= G.endsTotal){ G.screen = 'gameOver'; }
+  G.crowdMood = 0.9;
+  if (G.end >= G.endsTotal){ G.screen = 'gameOver'; if (typeof spawnConfetti === 'function') spawnConfetti(); }
   else G.screen = 'endScore';
 }
 function nextEnd(){
   G.end++; G.stones = []; G.thrown = [0, 0]; G.shotCountEnd = 0;
   G.brushTrail = []; G.particles = [];
+  if (typeof iceForEnd === 'function') G.ice = iceForEnd(G.end);
   G.turn = 1 - G.hammer;                    // non-hammer throws first
-  G.phase = 'aim'; G.power = 0; G.screen = 'play'; G.banner = null;
+  G.phase = 'aim'; G.power = 0; G.screen = 'play'; G.banner = null; G.aimAngle = 0;
   G.suggestion = suggestShot();
   say('End ' + G.end + ' — ' + TEAMS[G.turn].name + ' to throw, ' +
       TEAMS[G.hammer].name + ' has the hammer.', 3.4);
@@ -299,11 +313,11 @@ function evaluatePosition(stones, me){
     const t = hs[0].team; let n = 0;
     for (const s of hs){ if (s.team === t) n++; else break; }
     v += (t === me ? 1 : -1) * (60 + n * 46);
-    v += (t === me ? 1 : -1) * Math.max(0, 40 - dist(hs[0].x, hs[0].y, HOUSE.x, HOUSE.y) * 0.35);
+    v += (t === me ? 1 : -1) * Math.max(0, 40 - dist(hs[0].x, hs[0].y, HOUSE.x, HOUSE.y) * 0.22);
   }
   for (const s of stones){
     const d = dist(s.x, s.y, HOUSE.x, HOUSE.y);
-    if (d <= HOUSE.r12 + STONE_R) v += (s.team === me ? 1 : -1) * (26 - d * 0.1);
+    if (d <= HOUSE.r12 + STONE_R) v += (s.team === me ? 1 : -1) * (26 - d * 0.07);
     else if (isGuard(s)) v += (s.team === me ? 1 : -1) * 13;
   }
   return v;
@@ -316,11 +330,11 @@ function aiChooseShot(){
   const targets = [];
   // candidate aim points: button offsets, the opponent stones that matter
   // most (nearest the button first), and guard spots
-  for (const dx of [-56, 0, 56]) targets.push({ x: HOUSE.x + dx, y: HOUSE.y + 6, w: 'draw' });
+  for (const dy of [-84, 0, 84]) targets.push({ x: HOUSE.x + 8, y: HOUSE.y + dy, w: 'draw' });
   const oppStones = G.stones.filter(s => s.team !== me)
     .sort((a, b) => dist(a.x,a.y,HOUSE.x,HOUSE.y) - dist(b.x,b.y,HOUSE.x,HOUSE.y)).slice(0, 6);
   for (const s of oppStones) targets.push({ x: s.x, y: s.y, w: 'hit' });
-  for (const dx of [-42, 42]) targets.push({ x: CX + dx, y: HOUSE.y + HOUSE.r12 + 58, w: 'guard' });
+  for (const dy of [-72, 72]) targets.push({ x: HOUSE.x - HOUSE.r12 - 62, y: CY + dy, w: 'guard' });
   for (const t of targets){
     for (const spin of [1, -1]){
       const weights = t.w === 'hit' ? [1.12, 1.38] : [0.96, 1.03, 1.14];
@@ -329,8 +343,8 @@ function aiChooseShot(){
         // compensate curl: aim off-line against the turn
         const angle = baseAngle - spin * 0.045;
         const d = dist(HACK.x, HACK.y, t.x, t.y);
-        const drawSpeed = Math.sqrt(2 * FRICTION * (d + 14));
-        const speed = clamp(drawSpeed * speedMul, 150, 540);
+        const drawSpeed = Math.sqrt(2 * FRICTION * (G.ice ? G.ice.friction : 1) * (d + 16));
+        const speed = clamp(drawSpeed * speedMul, 200, 640);
         const res = simulateShot(G.stones, me, angle, speed, spin, 11, 1 / 30);
         let v = evaluatePosition(res.stones, me);
         if (t.w === 'hit' && res.hit) v += 6;

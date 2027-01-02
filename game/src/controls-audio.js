@@ -52,7 +52,7 @@ cv.addEventListener('mousedown', e => { const p = canvasPos(e); G.mouse.down = t
 });
 window.addEventListener('mouseup', () => { G.mouse.down = false; G.sweepHeld = false;
   if (G.screen === 'play' && G.phase === 'charge' && humanTurn()){
-    const speed = 150 + G.power * 390;
+    const speed = speedForPower(G.power);
     deliver(G.turn, G.aimAngle, speed, G.spin);
   }});
 window.addEventListener('keydown', e => { G.keys[e.key.toLowerCase()] = true; audio();
@@ -73,7 +73,7 @@ window.addEventListener('keydown', e => { G.keys[e.key.toLowerCase()] = true; au
 });
 window.addEventListener('keyup', e => { const k = e.key.toLowerCase(); G.keys[k] = false;
   if (k === ' ' && G.screen === 'play' && G.phase === 'charge' && humanTurn()){
-    deliver(G.turn, G.aimAngle, 150 + G.power * 390, G.spin); }});
+    deliver(G.turn, G.aimAngle, speedForPower(G.power), G.spin); }});
 function humanTurn(){ return G.mode === '2p' || G.turn === 0; }
 function fitCanvas(){ const s = Math.min(innerWidth / W, innerHeight / H) * 0.995;
   cv.style.width = (W * s) + 'px'; cv.style.height = (H * s) + 'px'; }
@@ -97,10 +97,10 @@ function update(dt){
   // aiming follows the mouse (or arrow keys)
   if (G.screen === 'play' && (G.phase === 'aim' || G.phase === 'charge') && humanTurn()){
     const dx = G.mouse.x - HACK.x, dy = G.mouse.y - HACK.y;
-    if (dy < -30) G.aimAngle = clamp(Math.atan2(dy, dx), -Math.PI/2 - 0.42, -Math.PI/2 + 0.42);
-    if (G.keys['arrowleft']) G.aimAngle -= 0.55 * dt;
-    if (G.keys['arrowright']) G.aimAngle += 0.55 * dt;
-    G.aimAngle = clamp(G.aimAngle, -Math.PI/2 - 0.42, -Math.PI/2 + 0.42);
+    if (dx > 40) G.aimAngle = clamp(Math.atan2(dy, dx), -0.42, 0.42);
+    if (G.keys['arrowup'] || G.keys['arrowleft']) G.aimAngle -= 0.4 * dt;
+    if (G.keys['arrowdown'] || G.keys['arrowright']) G.aimAngle += 0.4 * dt;
+    G.aimAngle = clamp(G.aimAngle, -0.42, 0.42);
   }
   if (G.phase === 'charge'){
     G.power += G.powerDir * dt * 0.85;
@@ -120,7 +120,7 @@ function update(dt){
     if (G.sweep > 0.12 && shot && Math.hypot(shot.vx, shot.vy) > 12){
       const sp = Math.hypot(shot.vx, shot.vy);
       const bx = shot.x + shot.vx / sp * (STONE_R + 16), by = shot.y + shot.vy / sp * (STONE_R + 16);
-      G.brushTrail.push({ x: bx, y: by, a: Math.atan2(shot.vy, shot.vx), w: 26 + G.sweep * 22, life: 1 });
+      G.brushTrail.push({ x: bx, y: by, a: Math.atan2(shot.vy, shot.vx), w: 44 + G.sweep * 34, life: 1 });
       if (G.brushTrail.length > 900) G.brushTrail.splice(0, 200);
       G.stats[G.turn].sweepM += sp * dt * 0.045;
       for (let i = 0; i < 3; i++) spawnIce(bx, by, 1.6);
@@ -169,7 +169,7 @@ function update(dt){
   const shot = G.stones.find(s => s.id === (G.lastShot && G.lastShot.stoneId));
   let ts = 1, tx = 0, ty = 0;
   if (G.phase === 'sliding' && shot && Math.hypot(shot.vx, shot.vy) > 30){
-    ts = 1.07; tx = (CX - shot.x) * 0.16; ty = (470 - shot.y) * 0.13;
+    ts = 1.045; tx = (800 - shot.x) * 0.05; ty = (CY - shot.y) * 0.05;
   }
   const k = 1 - Math.pow(0.02, dt);
   G.cam.s = lerp(G.cam.s, ts, k); G.cam.x = lerp(G.cam.x, tx, k); G.cam.y = lerp(G.cam.y, ty, k);

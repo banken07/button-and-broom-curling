@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Button &amp; Broom — a curling game</title>
+<title>Button &amp; Broom — Championship Curling</title>
 <style>
   html,body{margin:0;padding:0;background:#0b1626;height:100%;overflow:hidden;
     font-family:"Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;}
@@ -14,12 +14,16 @@
 </head>
 <body>
 <div id="wrap"><canvas id="cv" width="1600" height="1000"></canvas></div>
-<!-- Button & Broom: a complete curling game. Static files, no network requests.
-     physics-ai.js  sheet, state, stone physics, rules, searching AI skip
-     controls-audio.js  WebAudio ice sounds, input, per-frame update
-     render-hud.js  ice sheet, house, stones, brooms, HUD, menus
-     main.js  staged demo scenes and boot -->
+<!-- Button & Broom — Championship Curling. Static files, no network requests.
+     physics-ai.js    sheet, state, stone physics, rules, searching AI skip
+     championship.js  per-end ice, the measure, win probability, shot grading
+     arena.js         crowd, floodlights, sweepers, skip, confetti
+     controls-audio.js WebAudio ice sounds, input, per-frame update
+     render-hud.js    sheet, house, stones, HUD, menus, trophy, rulebook
+     main.js          staged demo scenes and boot -->
 <script src="src/physics-ai.js"></script>
+<script src="src/championship.js"></script>
+<script src="src/arena.js"></script>
 <script src="src/controls-audio.js"></script>
 <script src="src/render-hud.js"></script>
 <script src="src/main.js"></script>
